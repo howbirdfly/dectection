@@ -1,0 +1,12 @@
+path: datasets/machine_room
+train: images/train
+val: images/val
+test: images/test
+
+names:
+  0: cabinet
+  1: server
+  2: switch
+  3: screen
+  4: label
+  5: indicator_light
