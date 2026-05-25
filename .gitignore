@@ -10,6 +10,7 @@ runs/
 outputs/
 test_images/
 raw_images/
+raw_labels/
 *.pt
 notes/
 datasets/machine_room/images/
