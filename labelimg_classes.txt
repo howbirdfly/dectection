@@ -1,0 +1,3 @@
+panel
+indicator
+text_region

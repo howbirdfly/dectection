@@ -1,4 +1,4 @@
-# Machine Room Detection Starter
+# Panel Detection Starter
 
 This repository is a clean starter for a course-style project based on:
 
@@ -8,11 +8,11 @@ This repository is a clean starter for a course-style project based on:
 
 The recommended workflow is:
 
-1. Collect machine room images.
+1. Collect panel images.
 2. Annotate objects in `LabelImg`.
 3. Export annotations in YOLO format.
 4. Train a YOLO model.
-5. Detect `screen` / `label` regions.
+5. Detect panel objects, indicators, and text regions.
 6. Run EasyOCR on those cropped regions.
 
 ## Project Structure
@@ -40,15 +40,12 @@ yolov8/
 
 ## Class Design
 
-The sample dataset config uses these classes:
+The current dataset config uses these classes:
 
 ```text
-0 cabinet
-1 server
-2 switch
-3 screen
-4 label
-5 indicator_light
+0 panel
+1 indicator
+2 text_region
 ```
 
 If you change the class order in `LabelImg`, you must keep the same order in `datasets/machine_room/data.yaml`.
@@ -82,8 +79,8 @@ datasets/machine_room/labels/test/
 Each image should have a label file with the same base name, for example:
 
 ```text
-room_001.jpg
-room_001.txt
+panel_001.jpg
+panel_001.txt
 ```
 
 YOLO label format:
@@ -109,7 +106,7 @@ python train_yolo.py --model yolov8n.pt --epochs 100 --imgsz 640 --batch 8
 The best weight file is usually saved under:
 
 ```text
-runs/detect/machine_room_yolo/weights/best.pt
+runs/detect/meter_yolo/weights/best.pt
 ```
 
 ## Detect and OCR
@@ -117,7 +114,7 @@ runs/detect/machine_room_yolo/weights/best.pt
 Run inference on one image:
 
 ```powershell
-python detect_and_ocr.py --source test_images/room_test.jpg --model runs/detect/machine_room_yolo/weights/best.pt
+python detect_and_ocr.py --source test_images/meter_test.jpg --model runs/detect/meter_yolo/weights/best.pt
 ```
 
 Outputs:
@@ -129,16 +126,44 @@ Outputs:
 
 ### Stage 1
 
-- Collect 100+ images.
-- Annotate 3 to 5 classes.
+- Collect 80 to 150 images.
+- Annotate `panel`, `indicator`, and `text_region`.
 - Train YOLO only.
 - Verify boxes are reasonable.
 
 ### Stage 2
 
-- Add `screen` and `label` classes.
-- Run OCR only on those classes.
+- Run OCR only on `text_region`.
 - Export final detection + OCR results.
+
+## What You Should Do Next
+
+1. Put all raw panel images into a temporary folder such as `raw_images/meter/`.
+2. Remove images that are too blurry or too dark.
+3. Use `LabelImg` to annotate three classes:
+   - `panel`
+   - `indicator`
+   - `text_region`
+4. Split the labeled images into:
+   - `datasets/machine_room/images/train`
+   - `datasets/machine_room/images/val`
+   - `datasets/machine_room/images/test`
+5. Put the matching YOLO `.txt` files into:
+   - `datasets/machine_room/labels/train`
+   - `datasets/machine_room/labels/val`
+   - `datasets/machine_room/labels/test`
+6. Start training:
+
+```powershell
+python train_yolo.py
+```
+
+## Annotation Rules
+
+- `panel`: one large box around the full device panel.
+- `indicator`: one box for each indicator light, button, or alarm unit you want to detect.
+- `text_region`: one box for each text area you want OCR to read, such as labels under buttons or short text on indicator caps.
+- Do not label brand logos unless they are part of the text you want OCR to recognize later.
 
 ## Annotation Tool
 

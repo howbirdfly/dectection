@@ -9,6 +9,9 @@ venv/
 runs/
 outputs/
 test_images/
+raw_images/
+*.pt
+notes/
 datasets/machine_room/images/
 datasets/machine_room/labels/
 !datasets/machine_room/images/train/.gitkeep

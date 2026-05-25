@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from urllib.error import ContentTooShortError
 
 import cv2
 import yaml
@@ -14,12 +15,12 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--source",
-        default="test_images/room_test.jpg",
+        default="test_images/meter_test.jpg",
         help="Path to one test image.",
     )
     parser.add_argument(
         "--model",
-        default="runs/detect/machine_room_yolo/weights/best.pt",
+        default="runs/detect/panel_yolo/weights/best.pt",
         help="Path to the trained YOLO weight file.",
     )
     parser.add_argument(
@@ -30,7 +31,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--ocr-classes",
         nargs="+",
-        default=["screen", "label"],
+        default=["text_region"],
         help="Class names that should be cropped and sent to OCR.",
     )
     parser.add_argument(
@@ -43,6 +44,11 @@ def parse_args() -> argparse.Namespace:
         type=float,
         default=0.25,
         help="Confidence threshold for detection.",
+    )
+    parser.add_argument(
+        "--skip-ocr",
+        action="store_true",
+        help="Run detection only and skip EasyOCR.",
     )
     return parser.parse_args()
 
@@ -78,6 +84,32 @@ def draw_box(image, bbox, label) -> None:
     )
 
 
+def build_ocr_reader(skip_ocr: bool):
+    if skip_ocr:
+        return None
+
+    try:
+        import easyocr
+    except ImportError as exc:
+        raise SystemExit(
+            "easyocr is not installed. Run: pip install -r requirements.txt"
+        ) from exc
+
+    try:
+        return easyocr.Reader(["ch_sim", "en"])
+    except ContentTooShortError as exc:
+        raise SystemExit(
+            "EasyOCR model download was interrupted.\n"
+            "Delete C:\\Users\\lin11\\.EasyOCR\\model\\temp.zip and rerun,\n"
+            "or use --skip-ocr to test detection only."
+        ) from exc
+    except Exception as exc:
+        raise SystemExit(
+            "EasyOCR failed to initialize.\n"
+            "You can retry after checking the model download, or run with --skip-ocr."
+        ) from exc
+
+
 def main() -> None:
     args = parse_args()
     source_path = Path(args.source)
@@ -100,20 +132,13 @@ def main() -> None:
             "ultralytics is not installed. Run: pip install -r requirements.txt"
         ) from exc
 
-    try:
-        import easyocr
-    except ImportError as exc:
-        raise SystemExit(
-            "easyocr is not installed. Run: pip install -r requirements.txt"
-        ) from exc
-
     class_names = load_class_names(data_path)
     image = cv2.imread(str(source_path))
     if image is None:
         raise SystemExit(f"OpenCV failed to read image: {source_path}")
 
     model = YOLO(str(model_path))
-    reader = easyocr.Reader(["ch_sim", "en"])
+    reader = build_ocr_reader(args.skip_ocr)
     results = model.predict(source=str(source_path), conf=args.conf, verbose=False)
 
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -135,7 +160,7 @@ def main() -> None:
                 "ocr_text": "",
             }
 
-            if class_name in args.ocr_classes:
+            if reader is not None and class_name in args.ocr_classes:
                 crop = image[y1:y2, x1:x2]
                 if crop.size > 0:
                     ocr_result = reader.readtext(crop, detail=0)

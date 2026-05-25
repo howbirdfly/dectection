@@ -6,7 +6,7 @@ from pathlib import Path
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Train a YOLO model on the machine room dataset."
+        description="Train a YOLO model on the panel dataset."
     )
     parser.add_argument(
         "--data",
@@ -23,7 +23,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--batch", type=int, default=8, help="Batch size.")
     parser.add_argument(
         "--name",
-        default="machine_room_yolo",
+        default="panel_yolo",
         help="Run name under runs/detect/.",
     )
     return parser.parse_args()
