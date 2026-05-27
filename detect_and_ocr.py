@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.error import ContentTooShortError
 
 import cv2
+import numpy as np
 import yaml
 
 
@@ -20,7 +21,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--model",
-        default="runs/detect/panel_yolo/weights/best.pt",
+        default="runs/detect/panel_yolo-3/weights/best.pt",
         help="Path to the trained YOLO weight file.",
     )
     parser.add_argument(
@@ -82,6 +83,87 @@ def draw_box(image, bbox, label) -> None:
         2,
         cv2.LINE_AA,
     )
+
+
+def expand_bbox(bbox, image_shape, pad_ratio=0.08):
+    x1, y1, x2, y2 = bbox
+    height, width = image_shape[:2]
+    pad_x = int((x2 - x1) * pad_ratio)
+    pad_y = int((y2 - y1) * pad_ratio)
+    nx1 = max(0, x1 - pad_x)
+    ny1 = max(0, y1 - pad_y)
+    nx2 = min(width, x2 + pad_x)
+    ny2 = min(height, y2 + pad_y)
+    return [nx1, ny1, nx2, ny2]
+
+
+def preprocess_for_ocr(crop):
+    """Create multiple OCR-friendly variants for reflective small text."""
+    if crop is None or crop.size == 0:
+        return []
+
+    enlarged = cv2.resize(
+        crop,
+        None,
+        fx=3.0,
+        fy=3.0,
+        interpolation=cv2.INTER_CUBIC,
+    )
+
+    gray = cv2.cvtColor(enlarged, cv2.COLOR_BGR2GRAY)
+    denoised = cv2.bilateralFilter(gray, 7, 50, 50)
+
+    binary = cv2.adaptiveThreshold(
+        denoised,
+        255,
+        cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+        cv2.THRESH_BINARY,
+        31,
+        11,
+    )
+
+    inverted = cv2.bitwise_not(binary)
+    otsu = cv2.threshold(
+        denoised, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU
+    )[1]
+    otsu_inverted = cv2.bitwise_not(otsu)
+
+    return [enlarged, denoised, binary, inverted, otsu, otsu_inverted]
+
+
+def run_best_ocr(reader, crop):
+    best_text = ""
+    best_score = -1.0
+
+    for variant in preprocess_for_ocr(crop):
+        result = reader.readtext(variant, detail=1, paragraph=False)
+        if not result:
+            continue
+
+        texts = []
+        scores = []
+        for item in result:
+            if len(item) < 3:
+                continue
+            text = str(item[1]).strip()
+            score = float(item[2])
+            if not text:
+                continue
+            texts.append(text)
+            scores.append(score)
+
+        if not texts:
+            continue
+
+        merged_text = " ".join(texts)
+        avg_score = float(np.mean(scores))
+        composite_score = avg_score + min(len(merged_text) / 50.0, 0.3)
+
+        if composite_score > best_score:
+            best_score = composite_score
+            best_text = merged_text
+
+    return best_text
 
 
 def build_ocr_reader(skip_ocr: bool):
@@ -161,10 +243,10 @@ def main() -> None:
             }
 
             if reader is not None and class_name in args.ocr_classes:
-                crop = image[y1:y2, x1:x2]
+                ox1, oy1, ox2, oy2 = expand_bbox(bbox, image.shape, pad_ratio=0.1)
+                crop = image[oy1:oy2, ox1:ox2]
                 if crop.size > 0:
-                    ocr_result = reader.readtext(crop, detail=0)
-                    item["ocr_text"] = " ".join(ocr_result)
+                    item["ocr_text"] = run_best_ocr(reader, crop)
 
             display_text = f"{class_name} {confidence:.2f}"
             if item["ocr_text"]:
